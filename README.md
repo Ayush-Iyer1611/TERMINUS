@@ -116,6 +116,52 @@ AI and static-analysis findings can be incomplete or incorrect. They are securit
 
 Protected endpoints require `Authorization: Bearer <token>`.
 
+## MongoDB Atlas setup
+
+TERMINUS already uses Mongoose models for users, scans, and findings. MongoDB becomes the persistent system of record when `MONGODB_URI` is set; without it, local development intentionally falls back to ephemeral demo storage.
+
+1. Create a free MongoDB Atlas cluster at https://www.mongodb.com/atlas.
+2. Create a database user with a strong password. This is separate from your Atlas website login.
+3. In **Network Access**, allow your development machine's IP. For a Vercel deployment, configure an appropriate Atlas network access strategy; do not leave broad access enabled permanently.
+4. Choose **Connect → Drivers → Node.js** and copy the SRV connection string.
+5. Replace the placeholders with your database username, URL-encoded password, and cluster hostname. Use the database name `terminus`.
+6. Put the resulting URI in the root `.env` as `MONGODB_URI=...`. Never commit it.
+7. Restart the backend and check `http://localhost:5000/api/health`. The database field should report `connected`.
+
+With MongoDB configured, account records (bcrypt password hashes), scans, and findings persist across restarts. Existing accounts created in demo mode are in-memory only and must be registered again after switching to Atlas.
+
+## Vercel deployment
+
+The repository includes a Vercel serverless Express adapter and a Vite static build configuration.
+
+1. Push the repository to GitHub and import it into Vercel.
+2. Keep the project root as the repository root. Vercel uses `vercel.json` to build `client/dist` and route `/api/*` requests to the Express function.
+3. Add these environment variables in Vercel's project settings for the Production (and Preview, if desired) environments:
+   - `MONGODB_URI`: the MongoDB Atlas SRV connection string
+   - `JWT_SECRET`: a long, unique random secret (not the development placeholder)
+   - `OPENAI_API_KEY`: optional provider key with available API billing/credits
+   - `OPENAI_MODEL`: optional model name, default `gpt-4.1-mini`
+   - `ENABLE_LIVE_OSV`: optional, `true` or `false`
+   - `OSV_API_URL`: optional, defaults to OSV.dev
+4. Deploy. Test registration, login, a scan, and a source review on the deployed URL.
+
+The API key and MongoDB URI belong only in server-side Vercel environment variables. Do not prefix secrets with `VITE_`: Vite variables are bundled into browser assets. Re-deploy after changing environment variables.
+
+The Vercel deployment hosts the web UI and API endpoints. It does not run a persistent desktop process or open VS Code on a visitor's machine.
+
+## AI model and local-agent strategy
+
+TERMINUS currently combines deterministic local security rules with optional provider-hosted model analysis. Training a foundation model from scratch is not the right first milestone: it needs a large curated dataset, substantial compute, evaluation infrastructure, and ongoing safety work. Vercel is a deployment platform for the web app and serverless inference calls, not a GPU training cluster.
+
+Recommended staged approach:
+
+- **Now:** use a hosted model API from the server-side Vercel function for explanations, triage, and patch proposals. The current OpenAI integration requires an API key with available API credits; a ChatGPT subscription does not fund API usage.
+- **Next:** build a security-review dataset from licensed, sanitised code examples and expert-labelled findings; add evaluation tests for precision, recall, false positives, remediation correctness, and regression safety before considering fine-tuning.
+- **Local hardware:** an RTX 5060 can be useful for experimenting with quantised open-weight models locally, depending on its available VRAM and model context size. The largest parameter count is not automatically the best choice; fit, latency, context window, and security-review quality matter more.
+- **Cross-platform code agent:** implement a VS Code extension or local CLI companion for Windows, macOS, and Linux. It should read only a user-selected workspace, send minimal approved context to the hosted API, show a unified diff, require explicit approval before writing files, run tests only with consent, and support rollback. Vercel cannot itself access local files or launch a local VS Code process.
+
+The local remediation agent is currently a roadmap prototype, not an implemented or deployed feature. TERMINUS does not execute uploaded code or automatically modify local projects.
+
 ## Current limitations
 
 - The no-MongoDB mode is ephemeral and intended only for local demonstration.
