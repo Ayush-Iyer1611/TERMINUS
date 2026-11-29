@@ -1,0 +1,41 @@
+{
+  "name": "terminus-security",
+  "displayName": "TERMINUS Security",
+  "description": "Review the active VS Code workspace with the TERMINUS security engine.",
+  "version": "0.1.0",
+  "publisher": "terminus-project",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:terminus.configure",
+    "onCommand:terminus.scanWorkspace"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "terminus.configure",
+        "title": "TERMINUS: Configure API and Session Token"
+      },
+      {
+        "command": "terminus.scanWorkspace",
+        "title": "TERMINUS: Scan Workspace"
+      }
+    ],
+    "configuration": {
+      "title": "TERMINUS",
+      "properties": {
+        "terminus.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:5000/api",
+          "description": "TERMINUS API base URL."
+        }
+      }
+    }
+  },
+  "scripts": {}
+}
