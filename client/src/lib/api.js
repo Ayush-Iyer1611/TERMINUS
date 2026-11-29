@@ -1,5 +1,5 @@
 import axios from "axios";
-const api=axios.create({baseURL:import.meta.env.VITE_API_URL||"http://localhost:5000/api",timeout:60000});
+const api=axios.create({baseURL:import.meta.env.VITE_API_URL||"/api",timeout:60000});
 api.interceptors.request.use(config=>{const token=localStorage.getItem("terminus-token");if(token)config.headers.Authorization="Bearer "+token;return config;});
 export const login=data=>api.post("/auth/login",data).then(r=>r.data);
 export const register=data=>api.post("/auth/register",data).then(r=>r.data);
