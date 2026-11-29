@@ -164,6 +164,39 @@ Recommended staged approach:
 
 The local remediation agent is currently a roadmap prototype, not an implemented or deployed feature. TERMINUS does not execute uploaded code or automatically modify local projects.
 
+## Local agent companions (early preview)
+
+TERMINUS now includes two local, read-only workspace companions:
+
+- **Standalone Node.js CLI:** works on Windows, macOS, and Linux with Node.js 20+.
+- **VS Code extension:** scans the currently opened workspace, stores the bearer token using VS Code SecretStorage, and publishes findings as editor diagnostics.
+
+### Standalone CLI
+
+1. Start the TERMINUS backend and sign in to obtain a session token.
+2. From the repository root, run:
+
+```bash
+TERMINUS_TOKEN="YOUR_BEARER_TOKEN" npm run agent -- "/path/to/project"
+```
+
+Optionally set `TERMINUS_API_URL=https://your-app.vercel.app/api` for a deployed backend. The CLI writes `terminus-agent-report.json` to the current working directory.
+
+### VS Code extension
+
+Open `extensions/vscode` in VS Code, press F5 to launch an Extension Development Host, then use the Command Palette:
+
+1. **TERMINUS: Configure API and Session Token**
+2. **TERMINUS: Scan Workspace**
+
+For a Vercel deployment, set the extension's `terminus.apiUrl` workspace setting to `https://YOUR-APP.vercel.app/api`.
+
+### Agent safety boundaries
+
+The current local companions are analysis-only. They do not modify source files, execute project code, install packages, or run tests. They skip symlinks and common dependency/build directories, limit each run to 50 files, 250 KB per file, and 2 MB total, and only read supported source extensions. Source text is sent to the configured TERMINUS API; when a model provider is enabled, that source may also be sent to the provider. Obtain project-owner approval before scanning proprietary code.
+
+Patch generation, human approval, backups/rollback, and opt-in test execution are planned follow-on capabilities. Do not treat the current preview as an autonomous code-fixing agent.
+
 ## Current limitations
 
 - The no-MongoDB mode is ephemeral and intended only for local demonstration.
