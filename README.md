@@ -16,6 +16,8 @@ TERMINUS is a MERN-stack security workspace. Users can create an account, scan d
 - Optional OpenAI model review through the server-side Responses API.
 - Local pattern-based static checks when no AI key is configured.
 - Findings inventory, severity breakdown, scan activity, status workflow, scan history, and JSON report export.
+- Prototype Lab switchboard for presenting the integrated build, dependency scanner, source-review prototype, and clearly labelled local-agent roadmap.
+- Vercel serverless Express API adapter and same-origin Vite deployment routing.
 
 ## Architecture
 
@@ -147,7 +149,7 @@ The repository includes a Vercel serverless Express adapter and a Vite static bu
 
 The API key and MongoDB URI belong only in server-side Vercel environment variables. Do not prefix secrets with `VITE_`: Vite variables are bundled into browser assets. Re-deploy after changing environment variables.
 
-The Vercel deployment hosts the web UI and API endpoints. It does not run a persistent desktop process or open VS Code on a visitor's machine.
+The Vercel deployment hosts the web UI and API endpoints. It does not run a persistent desktop process or open VS Code on a visitor's machine. The local Vite development server proxies `/api` to Express on port 5000.
 
 ## AI model and local-agent strategy
 
