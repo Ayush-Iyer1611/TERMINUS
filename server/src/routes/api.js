@@ -3,12 +3,30 @@ import mongoose from "mongoose";
 import Scan from "../models/Scan.js";
 import Finding from "../models/Finding.js";
 import {scanManifest} from "../services/scanner.js";
+import {checkOllama} from "../services/ollama.js";
 import {requireAuth} from "../middleware/auth.js";
 const router=Router();
 let demoScans=[];
 let demoFindings=[];
 const dbReady=()=>mongoose.connection.readyState===1;
-router.get("/health",(_req,res)=>res.json({ok:true,service:"terminus-api",database:dbReady()?"connected":"demo-mode",ai:!!process.env.OPENAI_API_KEY,timestamp:new Date().toISOString()}));
+router.get("/health", async (_req, res) => {
+  let ai = false;
+  try {
+    const status = await checkOllama();
+    ai = status.connected && status.available;
+  } catch {
+    ai = false;
+  }
+
+  res.json({
+    ok: true,
+    service: "terminus-api",
+    database: dbReady() ? "connected" : "demo-mode",
+    ai,
+    aiProvider: "ollama",
+    timestamp: new Date().toISOString()
+  });
+});
 router.use(requireAuth);
 router.get("/dashboard",async(req,res,next)=>{try{
  const scans=dbReady()?await Scan.find({ownerId:req.user.sub}).sort({createdAt:-1}).limit(100).lean():demoScans.filter(s=>s.ownerId===req.user.sub);
