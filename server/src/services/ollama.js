@@ -27,7 +27,12 @@ export async function askOllama(messages) {
   try {
     const response = await fetch(`${OLLAMA_URL}/api/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(process.env.OLLAMA_BRIDGE_TOKEN
+          ? { Authorization: `Bearer ${process.env.OLLAMA_BRIDGE_TOKEN}` }
+          : {})
+      },
       signal: controller.signal,
       body: JSON.stringify({
         model: OLLAMA_MODEL,
