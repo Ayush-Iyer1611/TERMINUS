@@ -54,7 +54,7 @@ function buildAssistantPrompt({ question, fileName, findings, sourceCode }) {
     `Source excerpt (maximum 8000 characters):\n${sourceCode.slice(0, 8000)}`,
     `User question:\n${question}`,
     wordLimit
-      ? `STRICT OUTPUT LIMIT: Answer in no more than ${wordLimit} words. Do not exceed this limit.`
+      ? `STRICT OUTPUT LIMIT: Write one complete, meaningful sentence in no more than ${wordLimit} words. Never cut off mid-sentence.`
       : "Give a concise, evidence-based answer. Explain relevant risks and practical remediation. Do not claim the entire application is secure based on an excerpt."
   ].join("\n\n");
 }
@@ -171,9 +171,24 @@ router.post("/ask", async (req, res) => {
     ]);
 
     const wordLimit = getRequestedWordLimit(question);
-    const finalAnswer = wordLimit
-      ? answer.trim().split(/\s+/).slice(0, wordLimit).join(" ")
-      : answer;
+    let finalAnswer = answer.trim();
+
+    if (wordLimit) {
+      const words = finalAnswer.split(/\s+/);
+
+      if (words.length > wordLimit) {
+        const limited = words.slice(0, wordLimit).join(" ");
+        const lastSentence = Math.max(
+          limited.lastIndexOf("."),
+          limited.lastIndexOf("!"),
+          limited.lastIndexOf("?")
+        );
+
+        finalAnswer = lastSentence >= 0
+          ? limited.slice(0, lastSentence + 1)
+          : limited.replace(/[,:;—-]+$/, "") + ".";
+      }
+    }
 
     return res.json({
       mode: "ai",
