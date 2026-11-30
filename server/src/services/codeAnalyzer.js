@@ -87,14 +87,39 @@ function parseReviewJson(raw) {
     .replace(/```(?:json)?/gi, "")
     .trim();
 
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
+  for (let start = cleaned.indexOf("{"); start !== -1; start = cleaned.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
 
-  if (start === -1 || end <= start) {
-    throw new Error("The AI model did not return a valid JSON review.");
+    for (let i = start; i < cleaned.length; i++) {
+      const char = cleaned[i];
+
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+
+      if (char === '"') inString = true;
+      else if (char === "{") depth++;
+      else if (char === "}") depth--;
+
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(cleaned.slice(start, i + 1));
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
+          }
+        } catch {
+          break;
+        }
+      }
+    }
   }
 
-  return JSON.parse(cleaned.slice(start, end + 1));
+  throw new Error("Qwen3 did not return a parseable JSON security review.");
 }
 
 function normalizeAiFindings(parsed, fileName, sourceCode) {
@@ -164,16 +189,19 @@ async function reviewWithOllama({ fileName, sourceCode, staticFindings }) {
     `Source code (first 12000 characters):\n${sourceCode.slice(0, 12000)}`
   ].join("\n\n");
 
-  const raw = await askOllama([
-    {
-      role: "system",
-      content: reviewSystemPrompt
-    },
-    {
-      role: "user",
-      content: prompt
-    }
-  ]);
+   const raw = await askOllama(
+    [
+      {
+        role: "system",
+        content: reviewSystemPrompt
+      },
+      {
+        role: "user",
+        content: prompt
+      }
+    ],
+    { format: "json" }
+  );
 
   const parsed = parseReviewJson(raw);
   const aiFindings = normalizeAiFindings(parsed, fileName, sourceCode);
@@ -186,61 +214,6 @@ async function reviewWithOllama({ fileName, sourceCode, staticFindings }) {
   };
 }
 
-async function reviewWithOpenAI({ fileName, sourceCode, staticFindings }) {
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-      input: [
-        {
-          role: "system",
-          content: reviewSystemPrompt
-        },
-        {
-          role: "user",
-          content: [
-            `Review ${fileName} for security vulnerabilities.`,
-            `Static findings:\n${JSON.stringify(staticFindings.slice(0, 30))}`,
-            `Source code (first 12000 characters):\n${sourceCode.slice(0, 12000)}`
-          ].join("\n\n")
-        }
-      ],
-      text: {
-        format: {
-          type: "json_object"
-        }
-      }
-    }),
-    signal: AbortSignal.timeout(60000)
-  });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI returned HTTP ${response.status}`);
-  }
-
-  const payload = await response.json();
-  const output = payload.output
-    ?.flatMap(item => item.content || [])
-    .find(item => item.type === "output_text")?.text;
-
-  if (!output) {
-    throw new Error("OpenAI returned no analysis.");
-  }
-
-  const parsed = parseReviewJson(output);
-  const aiFindings = normalizeAiFindings(parsed, fileName, sourceCode);
-
-  return {
-    mode: "ai",
-    provider: "openai",
-    summary: String(parsed.summary || "AI security review completed."),
-    findings: mergeFindings(aiFindings, staticFindings)
-  };
-}
 
 export function analyzeSource({ fileName, sourceCode }) {
   const ext = "." + String(fileName).split(".").pop().toLowerCase();
@@ -287,24 +260,5 @@ export function analyzeSource({ fileName, sourceCode }) {
 }
 
 export async function analyzeWithAI({ fileName, sourceCode, staticFindings }) {
-  try {
-    return await reviewWithOllama({ fileName, sourceCode, staticFindings });
-  } catch (ollamaError) {
-    console.warn("Local Ollama review unavailable:", ollamaError.message);
-  }
-
-  if (process.env.OPENAI_API_KEY) {
-    try {
-      return await reviewWithOpenAI({ fileName, sourceCode, staticFindings });
-    } catch (openaiError) {
-      console.warn("OpenAI review unavailable:", openaiError.message);
-    }
-  }
-
-  return {
-    mode: "static",
-    provider: "static",
-    findings: staticFindings,
-    summary: "AI review was unavailable. Showing local pattern-based static checks instead. Start Ollama and verify the configured model to enable local AI analysis."
-  };
+  return reviewWithOllama({ fileName, sourceCode, staticFindings });
 }

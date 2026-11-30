@@ -25,7 +25,7 @@ export async function checkOllama() {
   };
 }
 
-export async function askOllama(messages) {
+export async function askOllama(messages, { format } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 180000);
 
@@ -59,8 +59,9 @@ export async function askOllama(messages) {
           }))
         ],
         stream: false,
-        think: false,
-        options: {
+think: false,
+...(format ? { format } : {}),
+options: {
           num_ctx: Number(process.env.OLLAMA_NUM_CTX) || 4096,
           temperature: 0.2
         }
