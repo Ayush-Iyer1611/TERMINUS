@@ -14,6 +14,8 @@ TERMINUS is a MERN-stack security workspace. Users can create an account, scan d
 - Dependency scanning for npm `package.json` and Python `requirements.txt`, with optional OSV.dev lookups.
 - Source upload and review for HTML, Python, C/C++, JavaScript/TypeScript, Java, PHP, Go, Ruby, Rust, and shell files (250 KB limit).
 - Optional OpenAI model review through the server-side Responses API.
+- Local AI security chat using Ollama and a configurable local model (tested with Qwen3:30B).
+- MongoDB-backed conversation history, scoped to authenticated users.
 - Local pattern-based static checks when no AI key is configured.
 - Findings inventory, severity breakdown, scan activity, status workflow, scan history, and JSON report export.
 - Prototype Lab switchboard for presenting the integrated build, dependency scanner, source-review prototype, and clearly labelled local-agent roadmap.
@@ -35,14 +37,15 @@ Node.js + Express
   └── OpenAI Responses API (optional, server-side key)
           │
           ▼
-MongoDB / Mongoose (persistent mode)
+MongoDB / Mongoose (users, scans, findings, conversations)
 ```
 
 ## Requirements
 
 - Node.js 20+ (Node 22 LTS recommended)
 - npm 10+
-- MongoDB 7+ for persistent accounts and scan history (optional for local demonstration)
+- MongoDB 7+ for persistent accounts, scan history, and chat conversations (optional for local demonstration)
+- Ollama for local AI chat (optional; install separately from https://ollama.com)
 - OpenAI API key for model-powered code review (optional)
 - Internet access for live OSV lookups (optional)
 
@@ -69,7 +72,10 @@ Set these values in the root `.env` file:
 | `MONGODB_URI` | MongoDB connection string; enables persistent accounts and scan history |
 | `JWT_SECRET` | Long, random secret used to sign sessions; change before any deployment |
 | `OPENAI_API_KEY` | Optional server-side API key for AI code review |
-| `OPENAI_MODEL` | Optional model name (default `gpt-4.1-mini`) |
+| `OPENAI_MODEL` | Optional model name for OpenAI code review (default `gpt-4.1-mini`) |
+| `OLLAMA_BASE_URL` | Local Ollama API URL (default `http://127.0.0.1:11434`) |
+| `OLLAMA_MODEL` | Local chat model (default `qwen3:30b`) |
+| `OLLAMA_NUM_CTX` | Ollama context window (default `4096`) |
 | `CLIENT_ORIGIN` | Allowed frontend origin |
 | `OSV_API_URL` | OSV query endpoint |
 | `ENABLE_LIVE_OSV` | Enable live dependency lookups (default false) |
@@ -115,12 +121,71 @@ AI and static-analysis findings can be incomplete or incorrect. They are securit
 | GET | `/api/findings` | Authenticated findings |
 | PATCH | `/api/findings/:id/status` | Update finding status |
 | POST | `/api/code/analyze` | Authenticated source-file review |
+| GET | `/api/chat/health` | Check local Ollama and configured model availability |
+| GET | `/api/chat/conversations` | List the authenticated user's conversations |
+| GET | `/api/chat/conversations/:id` | Retrieve a conversation |
+| POST | `/api/chat/message` | Send a message to the local AI model and persist the exchange |
 
 Protected endpoints require `Authorization: Bearer <token>`.
 
+## Local AI chat (Ollama)
+
+TERMINUS includes a backend integration for local AI conversations using Ollama.
+The integration has been tested with Qwen3:30B and stores conversation history
+in MongoDB for the authenticated user.
+
+### Setup
+
+1. Install Ollama from https://ollama.com.
+2. Download the configured model:
+
+   ```bash
+   ollama pull qwen3:30b
+   ```
+
+3. Start Ollama. Its local API normally listens on `http://127.0.0.1:11434`.
+4. Configure the following values in the root `.env` file:
+
+   ```env
+   OLLAMA_BASE_URL=http://127.0.0.1:11434
+   OLLAMA_MODEL=qwen3:30b
+   OLLAMA_NUM_CTX=4096
+   ```
+
+5. Ensure MongoDB is configured with `MONGODB_URI`.
+6. Start TERMINUS using `npm run dev`.
+7. Sign in and use the authenticated chat API.
+
+### Chat API
+
+All chat routes require a valid bearer token.
+
+- `GET /api/chat/health` checks whether Ollama and the configured model are available.
+- `GET /api/chat/conversations` lists the signed-in user's conversations.
+- `GET /api/chat/conversations/:id` retrieves a conversation belonging to that user.
+- `POST /api/chat/message` accepts a message and an optional `conversationId`.
+
+Example request body:
+
+```json
+{
+  "message": "Explain the security risks of storing passwords in plaintext"
+}
+```
+
+The response includes the conversation ID, generated answer, model name, and execution mode.
+Conversation messages are persisted in MongoDB.
+
+This integration runs locally on the machine hosting the backend. A cloud deployment
+cannot reach a developer's `127.0.0.1` Ollama instance. Deployments need a separately
+hosted and securely reachable inference service.
+
+The current integration is backend functionality. It does not imply that a dedicated
+chat UI, fine-tuning pipeline, or autonomous remediation agent is implemented.
+
 ## MongoDB Atlas setup
 
-TERMINUS already uses Mongoose models for users, scans, and findings. MongoDB becomes the persistent system of record when `MONGODB_URI` is set; without it, local development intentionally falls back to ephemeral demo storage.
+TERMINUS uses Mongoose models for users, scans, findings, and conversations. MongoDB becomes the persistent system of record when `MONGODB_URI` is set; without it, local development intentionally falls back to ephemeral demo storage.
 
 1. Create a free MongoDB Atlas cluster at https://www.mongodb.com/atlas.
 2. Create a database user with a strong password. This is separate from your Atlas website login.
@@ -149,15 +214,15 @@ The repository includes a Vercel serverless Express adapter and a Vite static bu
 
 The API key and MongoDB URI belong only in server-side Vercel environment variables. Do not prefix secrets with `VITE_`: Vite variables are bundled into browser assets. Re-deploy after changing environment variables.
 
-The Vercel deployment hosts the web UI and API endpoints. It does not run a persistent desktop process or open VS Code on a visitor's machine. The local Vite development server proxies `/api` to Express on port 5000.
+The Vercel deployment hosts the web UI and API endpoints. It does not run a persistent desktop process or open VS Code on a visitor's machine. The local Ollama chat service is not automatically available to Vercel; a deployed backend needs its own reachable model-serving infrastructure. The local Vite development server proxies `/api` to Express on port 5000.
 
 ## AI model and local-agent strategy
 
-TERMINUS currently combines deterministic local security rules with optional provider-hosted model analysis. Training a foundation model from scratch is not the right first milestone: it needs a large curated dataset, substantial compute, evaluation infrastructure, and ongoing safety work. Vercel is a deployment platform for the web app and serverless inference calls, not a GPU training cluster.
+TERMINUS combines deterministic local security rules, optional OpenAI code review, and a local Ollama-powered chat backend. Training a foundation model from scratch is not the right first milestone: it needs a large curated dataset, substantial compute, evaluation infrastructure, and ongoing safety work. Vercel is a deployment platform for the web app and serverless inference calls, not a GPU training cluster.
 
 Recommended staged approach:
 
-- **Now:** use a hosted model API from the server-side Vercel function for explanations, triage, and patch proposals. The current OpenAI integration requires an API key with available API credits; a ChatGPT subscription does not fund API usage.
+- **Now:** use local Ollama for conversational AI during local development, and the optional OpenAI API for source-code review. Hosted inference for cloud deployments requires a separately configured model-serving service. OpenAI API usage requires available API credits; a ChatGPT subscription does not fund API usage.
 - **Next:** build a security-review dataset from licensed, sanitised code examples and expert-labelled findings; add evaluation tests for precision, recall, false positives, remediation correctness, and regression safety before considering fine-tuning.
 - **Local hardware:** an RTX 5060 can be useful for experimenting with quantised open-weight models locally, depending on its available VRAM and model context size. The largest parameter count is not automatically the best choice; fit, latency, context window, and security-review quality matter more.
 - **Cross-platform code agent:** implement a VS Code extension or local CLI companion for Windows, macOS, and Linux. It should read only a user-selected workspace, send minimal approved context to the hosted API, show a unified diff, require explicit approval before writing files, run tests only with consent, and support rollback. Vercel cannot itself access local files or launch a local VS Code process.
@@ -201,7 +266,8 @@ Patch generation, human approval, backups/rollback, and opt-in test execution ar
 
 - The no-MongoDB mode is ephemeral and intended only for local demonstration.
 - The local static analyser uses targeted patterns; it is not a full compiler, SAST engine, or semantic code analysis system.
-- Model-based analysis requires a valid provider key and network access.
+- OpenAI-based source review requires a valid provider key and network access. Local chat requires Ollama to be running and the configured model to be available.
+- Local chat currently uses the backend API; a dedicated React chat interface and model fine-tuning are not yet implemented.
 - Uploaded source review is currently request-based; very large repositories and multi-file project archives are not supported.
 - No sandbox execution, dependency installation, exploit simulation, or automated code modification is performed.
 - Production deployment still requires rate limiting, CSRF/session strategy review, audit logging, secure secret management, monitoring, and security testing.

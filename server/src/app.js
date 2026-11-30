@@ -5,6 +5,7 @@ import morgan from "morgan";
 import api from "./routes/api.js";
 import auth from "./routes/auth.js";
 import code from "./routes/code.js";
+import chat from "./routes/chat.js";
 import {requireAuth} from "./middleware/auth.js";
 
 const app=express();
@@ -15,6 +16,7 @@ app.use(express.json({limit:"350kb"}));
 app.use(morgan("dev"));
 app.get("/",(_req,res)=>res.json({name:"TERMINUS API",health:"/api/health",documentation:"See README.md"}));
 app.use("/api/auth",auth);
+app.use("/api/chat",requireAuth,chat);
 app.use("/api/code",requireAuth,code);
 app.use("/api",api);
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({message:"Internal server error"});});
