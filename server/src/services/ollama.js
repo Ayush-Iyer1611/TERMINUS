@@ -3,7 +3,12 @@ const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "qwen3:30b";
 
 export async function checkOllama() {
   const response = await fetch(`${OLLAMA_URL}/api/tags`, {
-    signal: AbortSignal.timeout(5000)
+    headers: {
+      ...(process.env.OLLAMA_BRIDGE_TOKEN
+        ? { Authorization: `Bearer ${process.env.OLLAMA_BRIDGE_TOKEN}` }
+        : {})
+    },
+    signal: AbortSignal.timeout(10000)
   });
 
   if (!response.ok) {
